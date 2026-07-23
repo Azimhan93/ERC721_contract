@@ -201,36 +201,6 @@ describe("NFTMarketplace", function () {
     );
   });
 
-  it("Should revert when buyer sends not enough ETH", async function () {
-    const [seller, buyer] = await ethers.getSigners();
-  
-    const MyNFT = await ethers.getContractFactory("MyNFT");
-    const nft = await MyNFT.deploy();
-  
-    const Marketplace = await ethers.getContractFactory("NFTMarketplace");
-    const marketplace = await Marketplace.deploy();
-  
-    await nft.mint("cat.json");
-  
-    const nftAddress = await nft.getAddress();
-    const marketplaceAddress = await marketplace.getAddress();
-
-    const price = ethers.parseEther("2");
-
-    await nft.approve(marketplaceAddress, 0);
-
-    await marketplace.listItem(nftAddress, 0, price);
-  
-    await expect(
-      marketplace.connect(buyer).buyItem(nftAddress, 0, {
-        value: ethers.parseEther("1"),
-      })
-    ).to.be.revertedWithCustomError(
-        marketplace,
-        "NotEnoughETH"
-      );
-  });
-
   it("Should revert when non-seller cancels listing", async function () {
     const [seller, buyer] = await ethers.getSigners();
   

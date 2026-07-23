@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 
-contract NFTMarketplace {
+contract NFTMarketplace is ReentrancyGuard {
     struct Listing {
         address seller;
         uint256 price;
@@ -43,8 +44,26 @@ contract NFTMarketplace {
     error NotNFTOwner();
     error MarketplaceNotApproved();
     error ItemNotListed();
-    error NotEnoughETH();
     error NotSeller();
+    error ETHTransferFailed();
+    error IncorrectETHAmount();
+    error NotListed();
+
+    modifier isListed(address nftAddress, uint256 tokenId) {
+        if (listings[nftAddress][tokenId].price == 0) {
+            revert ItemNotListed();
+        }
+
+        _;
+    }
+
+    modifier isSeller(address nftAddress, uint256 tokenId) {
+        if (listings[nftAddress][tokenId].seller != msg.sender) {
+            revert NotSeller();
+        }
+
+        _;
+    }
 
     function listItem(
         address nftAddress,
@@ -85,15 +104,20 @@ contract NFTMarketplace {
         );
     }
 
-    function buyItem(address nftAddress, uint256 tokenId) public payable {
+    function buyItem(
+        address nftAddress,
+        uint256 tokenId
+    )
+        external payable nonReentrant
+    {
         Listing memory listing = listings[nftAddress][tokenId];
 
         if (listing.price == 0) {
-            revert ItemNotListed();
+            revert NotListed();
         }
 
-        if (msg.value < listing.price) {
-            revert NotEnoughETH();
+        if (msg.value != listing.price) {
+            revert IncorrectETHAmount();
         }
 
         delete listings[nftAddress][tokenId];
@@ -104,7 +128,13 @@ contract NFTMarketplace {
             tokenId
         );
 
-        payable(listing.seller).transfer(listing.price);
+        (bool success, ) = payable(listing.seller).call{
+            value: listing.price
+        }("");
+
+        if (!success) {
+            revert ETHTransferFailed();
+        }
 
         emit ItemBought(
             msg.sender,
@@ -114,24 +144,17 @@ contract NFTMarketplace {
         );
     }
 
-    function cancelListing(address nftAddress, uint256 tokenId) public {
-        Listing memory listing = listings[nftAddress][tokenId];
-
-        if (listing.price == 0) {
-            revert ItemNotListed();
-        }
-
-        if (listing.seller != msg.sender) {
-            revert NotSeller();
-        }
-
+    function cancelListing(
+        address nftAddress,
+        uint256 tokenId
+    )
+        public
+        isListed(nftAddress, tokenId)
+        isSeller(nftAddress, tokenId)
+    {
         delete listings[nftAddress][tokenId];
 
-        emit ItemCanceled(
-            msg.sender,
-            nftAddress,
-            tokenId
-        );
+        emit ItemCanceled(msg.sender, nftAddress, tokenId);
     }
 
     function updateListing(
